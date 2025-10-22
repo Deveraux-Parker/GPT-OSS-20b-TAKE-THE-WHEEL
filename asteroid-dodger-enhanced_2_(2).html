@@ -1,0 +1,1386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Asteroid Dodger - Cognitive Pilot v3 (Enhanced)</title>
+    <style>
+        :root {
+            --bg: #0a0014;
+            --ship: #00ff9f;
+            --asteroid: #ff6b6b;
+            --ui: #7ad7ff;
+            --threat: #ff0000;
+            --safe: #00ff88;
+            --bullet: #00ffff;
+        }
+
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--ui);
+            font-family: 'Courier New', monospace;
+            overflow: hidden;
+        }
+
+        #game-container {
+            display: flex;
+            gap: 20px;
+            padding: 20px;
+            height: 100vh;
+            box-sizing: border-box;
+        }
+
+        #canvas-wrapper {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        canvas {
+            background: #000;
+            border: 2px solid var(--ui);
+            border-radius: 8px;
+        }
+
+        #stats {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 10px;
+            padding: 10px;
+            background: rgba(122, 215, 255, 0.1);
+            border-radius: 8px;
+        }
+
+        .stat {
+            text-align: center;
+        }
+
+        .stat-label {
+            font-size: 11px;
+            opacity: 0.7;
+            text-transform: uppercase;
+        }
+
+        .stat-value {
+            font-size: 20px;
+            font-weight: bold;
+            color: var(--ship);
+        }
+
+        #controls {
+            width: 400px;
+            padding: 20px;
+            background: rgba(122, 215, 255, 0.05);
+            border: 1px solid rgba(122, 215, 255, 0.2);
+            border-radius: 8px;
+            overflow-y: auto;
+        }
+
+        h1 {
+            margin: 0 0 10px;
+            font-size: 18px;
+            color: var(--ship);
+        }
+
+        .version-badge {
+            display: inline-block;
+            background: rgba(0, 255, 136, 0.2);
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-size: 10px;
+            margin-left: 5px;
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            margin: 8px 0;
+            background: var(--ship);
+            color: #000;
+            border: none;
+            border-radius: 6px;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        button:hover {
+            opacity: 0.8;
+        }
+
+        button.active {
+            background: var(--asteroid);
+        }
+
+        .section {
+            margin: 20px 0;
+            padding: 15px;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 6px;
+        }
+
+        .section h3 {
+            margin: 0 0 10px;
+            font-size: 13px;
+            text-transform: uppercase;
+            opacity: 0.8;
+        }
+
+        .metric {
+            display: flex;
+            justify-content: space-between;
+            margin: 8px 0;
+            font-size: 12px;
+        }
+
+        .metric-value {
+            color: var(--ship);
+            font-weight: bold;
+        }
+
+        #log {
+            height: 250px;
+            overflow-y: auto;
+            font-size: 11px;
+            line-height: 1.4;
+            padding: 10px;
+            background: rgba(0, 0, 0, 0.5);
+            border-radius: 4px;
+        }
+
+        .log-entry {
+            margin: 2px 0;
+            opacity: 0.9;
+        }
+
+        .log-action { color: var(--ship); }
+        .log-emergency { color: #ff00ff; font-weight: bold; }
+        .log-collision { color: var(--asteroid); }
+        .log-ai { color: #7ad7ff; }
+        .log-enhanced { color: #00ff88; }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <div id="canvas-wrapper">
+            <canvas id="game" width="800" height="600"></canvas>
+            <div id="stats">
+                <div class="stat">
+                    <div class="stat-label">Score</div>
+                    <div class="stat-value" id="score">0</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-label">Ammo</div>
+                    <div class="stat-value" id="ammo" style="color: #ffaa00">3/3</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-label">Time</div>
+                    <div class="stat-value" id="time">0.0s</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-label">Mode</div>
+                    <div class="stat-value" id="mode">CALM</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-label">Latency</div>
+                    <div class="stat-value" id="latency">-</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-label">Emergency</div>
+                    <div class="stat-value" id="emergency" style="color: #ff00ff">0</div>
+                </div>
+            </div>
+        </div>
+
+        <div id="controls">
+            <h1>🚀 Asteroid Dodger <span class="version-badge">v3 Enhanced</span></h1>
+            <p style="font-size: 12px; opacity: 0.8; line-height: 1.4;">
+                <strong>ENHANCED COGNITIVE PILOT:</strong> Predictive trajectory analysis + latency compensation + advanced prompting.
+            </p>
+
+            <button id="aiToggle" onclick="toggleAI()">🤖 Enable AI Control</button>
+            <button onclick="resetGame()">🔄 Reset Game</button>
+
+            <div class="section">
+                <h3>Performance</h3>
+                <div class="metric">
+                    <span>TTFT p50:</span>
+                    <span class="metric-value" id="ttft-p50">-</span>
+                </div>
+                <div class="metric">
+                    <span>Decisions/sec:</span>
+                    <span class="metric-value" id="decisions-rate">0</span>
+                </div>
+                <div class="metric">
+                    <span>Accuracy:</span>
+                    <span class="metric-value" id="accuracy">100%</span>
+                </div>
+            </div>
+
+            <div class="section">
+                <h3>State</h3>
+                <div class="metric">
+                    <span>Speed:</span>
+                    <span class="metric-value" id="ship-speed">0</span>
+                </div>
+                <div class="metric">
+                    <span>Last Action:</span>
+                    <span class="metric-value" id="last-action">-</span>
+                </div>
+                <div class="metric">
+                    <span>AI Mode:</span>
+                    <span class="metric-value" id="ai-mode">IDLE</span>
+                </div>
+            </div>
+
+            <div class="section">
+                <h3>Decision Log</h3>
+                <div id="log"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ===== TRAJECTORY EVALUATOR CLASS (NEW) =====
+        class TrajectoryEvaluator {
+            constructor(config = {}) {
+                this.avgLatency = config.avgLatency || 0.08;
+                this.latencyHistory = [];
+                this.SIMULATION_DURATION = 3.0;
+                this.SIMULATION_STEP = 0.016;
+            }
+
+            recordLatency(latency) {
+                this.latencyHistory.push(latency / 1000);
+                if (this.latencyHistory.length > 20) this.latencyHistory.shift();
+                this.avgLatency = this.latencyHistory.reduce((a, b) => a + b, 0) / this.latencyHistory.length;
+            }
+
+            cloneShip(ship) {
+                return {
+                    worldX: ship.worldX, worldY: ship.worldY,
+                    vx: ship.vx, vy: ship.vy,
+                    angle: ship.angle, maxSpeed: ship.maxSpeed
+                };
+            }
+
+            stepPhysics(sim) {
+                const dt = this.SIMULATION_STEP;
+                sim.worldX += sim.vx * dt;
+                sim.worldY += sim.vy * dt;
+                const speed = Math.hypot(sim.vx, sim.vy);
+                if (speed > sim.maxSpeed) {
+                    const scale = sim.maxSpeed / speed;
+                    sim.vx *= scale;
+                    sim.vy *= scale;
+                }
+                return sim;
+            }
+
+            applyAction(sim, action) {
+                const ROT = 9.0, ACCEL = 20, dt = this.SIMULATION_STEP;
+                switch (action) {
+                    case 'TURN_LEFT': sim.angle -= ROT * dt; break;
+                    case 'TURN_RIGHT': sim.angle += ROT * dt; break;
+                    case 'THRUST':
+                        sim.vx += Math.sin(sim.angle) * ACCEL;
+                        sim.vy -= Math.cos(sim.angle) * ACCEL;
+                        break;
+                    case 'REVERSE':
+                        sim.angle += Math.PI;
+                        sim.vx += Math.sin(sim.angle) * ACCEL * 2;
+                        sim.vy -= Math.cos(sim.angle) * ACCEL * 2;
+                        break;
+                }
+            }
+
+            predictShipTrajectory(shipState, action, duration = null, latency = null) {
+                latency = latency ?? this.avgLatency;
+                duration = duration ?? this.SIMULATION_DURATION;
+                const trajectory = [];
+                let sim = this.cloneShip(shipState);
+                let actionApplied = false;
+                
+                for (let t = 0; t <= duration; t += this.SIMULATION_STEP) {
+                    trajectory.push({
+                        x: sim.worldX, y: sim.worldY, t,
+                        angle: sim.angle, speed: Math.hypot(sim.vx, sim.vy)
+                    });
+                    if (!actionApplied && t >= latency) {
+                        this.applyAction(sim, action);
+                        actionApplied = true;
+                    }
+                    sim = this.stepPhysics(sim);
+                }
+                return trajectory;
+            }
+
+            findCollisionsOnTrajectory(trajectory, asteroids, shipSize = 12) {
+                const collisions = [];
+                for (const asteroid of asteroids) {
+                    for (const point of trajectory) {
+                        const astX = asteroid.worldX + asteroid.vx * point.t;
+                        const astY = asteroid.worldY + asteroid.vy * point.t;
+                        const dist = Math.hypot(astX - point.x, astY - point.y);
+                        if (dist < asteroid.r + shipSize + 2) {
+                            collisions.push({
+                                asteroid, timeToImpact: point.t,
+                                shipPos: {x: point.x, y: point.y},
+                                astPos: {x: astX, y: astY},
+                                distance: dist,
+                                threat: this.calculateThreat(asteroid, point.t)
+                            });
+                            break;
+                        }
+                    }
+                }
+                return collisions;
+            }
+
+            calculateThreat(asteroid, timeToImpact) {
+                const urgency = Math.max(0, 1.0 - timeToImpact / 3.0);
+                const size = asteroid.size === 'large' ? 1.5 : asteroid.size === 'medium' ? 1.0 : 0.7;
+                return urgency * size;
+            }
+
+            evaluateAllActions(shipState, asteroids) {
+                const actions = ['TURN_LEFT', 'TURN_RIGHT', 'THRUST', 'REVERSE', 'HOLD'];  // Gentle actions first
+                const evaluations = [];
+                
+                for (const action of actions) {
+                    const trajectory = this.predictShipTrajectory(shipState, action);
+                    const collisions = this.findCollisionsOnTrajectory(trajectory, asteroids);
+                    
+                    let safety = 100, safetyDuration = this.SIMULATION_DURATION;
+                    if (collisions.length > 0) {
+                        const firstCollision = collisions[0];
+                        safetyDuration = firstCollision.timeToImpact;
+                        safety = Math.max(0, 100 - (firstCollision.threat * 100));
+                    }
+                    
+                    evaluations.push({
+                        action, collisions, isSafe: collisions.length === 0,
+                        safety: Math.round(safety), safetyDuration, trajectory
+                    });
+                }
+                
+                return evaluations.sort((a, b) => {
+                    // Prioritize safe actions
+                    if (a.isSafe !== b.isSafe) return b.isSafe ? 1 : -1;
+                    // Then by longest safety duration
+                    if (a.safetyDuration !== b.safetyDuration) return b.safetyDuration - a.safetyDuration;
+                    // When safety is equal, prefer gentler actions (turns/thrust over reverse)
+                    const actionPriority = { 'TURN_LEFT': 1, 'TURN_RIGHT': 1, 'THRUST': 2, 'REVERSE': 3, 'HOLD': 4 };
+                    const priorityDiff = (actionPriority[a.action] || 5) - (actionPriority[b.action] || 5);
+                    if (priorityDiff !== 0) return priorityDiff;
+                    // Then by safety score
+                    return b.safety - a.safety;
+                });
+            }
+        }
+
+        // ===== ASTEROID AI CONTROLLER (ORIGINAL) =====
+        class AsteroidAIController {
+            constructor(config = {}) {
+                this.vllmUrl = config.vllmUrl || 'http://localhost:8005';
+                this.model = config.model || 'openai/gpt-oss-20b';
+                this.enabled = false;
+                this.debug = config.debug || false;
+                this.lastPrompt = '';
+            }
+
+            log(...args) {
+                if (this.debug) console.log('[AI]', ...args);
+            }
+
+            enable() {
+                this.enabled = true;
+                this.log('Controller enabled');
+            }
+
+            disable() {
+                this.enabled = false;
+                this.log('Controller disabled');
+            }
+
+            async decide(observation, customPrompt) {
+                if (!this.enabled) return null;
+                try {
+                    const startTime = performance.now();
+                    this.lastPrompt = customPrompt;
+                    const response = await fetch(`${this.vllmUrl}/v1/completions`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            model: this.model,
+                            prompt: customPrompt,
+                            max_tokens: 1,
+                            temperature: 0.1,
+                            stream: true,
+                            logprobs: 1
+                        })
+                    });
+
+                    if (!response.ok) throw new Error(`VLLM API error: ${response.status}`);
+
+                    const reader = response.body.getReader();
+                    const decoder = new TextDecoder();
+                    let firstToken = null, logprob = null;
+
+                    while (true) {
+                        const { done, value } = await reader.read();
+                        if (done) break;
+                        const chunk = decoder.decode(value);
+                        const lines = chunk.split('\n').filter(line => line.trim().startsWith('data: '));
+                        
+                        for (const line of lines) {
+                            const data = line.replace('data: ', '');
+                            if (data === '[DONE]') break;
+                            try {
+                                const parsed = JSON.parse(data);
+                                if (parsed.choices && parsed.choices[0].text) {
+                                    firstToken = parsed.choices[0].text;
+                                    logprob = parsed.choices[0].logprobs?.top_logprobs?.[0]
+                                        ? Object.values(parsed.choices[0].logprobs.top_logprobs[0])[0]
+                                        : -1;
+                                    reader.cancel();
+                                    break;
+                                }
+                            } catch (e) { }
+                        }
+                        if (firstToken) break;
+                    }
+
+                    const latency = performance.now() - startTime;
+                    if (!firstToken) return { token: '5', confidence: 0, latency, prompt: customPrompt };
+
+                    const token = firstToken.trim();
+                    const confidence = logprob ? Math.exp(logprob) : 0.5;
+                    this.log(`Decision: token="${token}" (${latency.toFixed(1)}ms, conf=${confidence.toFixed(2)})`);
+                    return { token, confidence, latency, prompt: customPrompt };
+                } catch (error) {
+                    console.error('[AI] Decision failed:', error);
+                    return { token: '5', confidence: 0, latency: 999 };
+                }
+            }
+        }
+
+        // ===== GAME CONSTANTS =====
+        const CANVAS_W = 800, CANVAS_H = 600, SHIP_SIZE = 12, ASTEROID_MAX_SIZE = 40;
+        const BASE_ASTEROID_SPAWN_RATE = 1.2, MAX_EMERGENCY_ACTIONS = 12, DIFFICULTY_RAMP_TIME = 60;
+        const MAX_SPAWN_RATE_MULTIPLIER = 4.5, MAX_AMMO = 3, AMMO_RECHARGE_TIME = 2.0;
+        const BULLET_SPEED = 400, BULLET_LIFETIME = 2.0;
+
+        // ===== GAME STATE =====
+        const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
+        let ship = {}, camera = {}, recentActions = [], thrustVisualTimer = 0, currentAction = null;
+        let asteroids = [], bullets = [], score = 0, gameTime = 0, gameRunning = false, gameOverReason = '';
+        let lastFrameTime = performance.now(), asteroidSpawnTimer = 0, threatSpawnTimer = 0, threatInterval = 0;
+        let ammo = 0, rechargeTimer = 0, consecutiveHits = 0, lastHitTime = 0, shotsFired = 0, shotsHit = 0, timeSinceLastThreat = 0;
+        let aiController = null, aiEnabled = false, latencyHistory = [], decisionsCount = 0, emergencyActionsCount = 0;
+        let inEmergencyMode = false, emergencyDepth = 0, aiMode = 'CALM';
+        let trajectoryEvaluator = null;
+
+        // ===== HELPER FUNCTIONS =====
+        function resetGame() {
+            ship = { x: CANVAS_W / 2, y: CANVAS_H / 2, vx: 0, vy: 0, angle: 0, maxSpeed: 500, worldX: 0, worldY: 0 };
+            camera = { x: 0, y: 0 };
+            recentActions = [];
+            thrustVisualTimer = 0;
+            currentAction = null;
+            asteroids = [];
+            bullets = [];
+            score = 0;
+            gameTime = 0;
+            gameOverReason = '';
+            lastFrameTime = performance.now();
+            asteroidSpawnTimer = 0;
+            threatSpawnTimer = 0;
+            threatInterval = 3 + Math.random() * 2;
+            ammo = MAX_AMMO;
+            rechargeTimer = 0;
+            consecutiveHits = 0;
+            lastHitTime = 0;
+            shotsFired = 0;
+            shotsHit = 0;
+            timeSinceLastThreat = 0;
+            decisionsCount = 0;
+            emergencyActionsCount = 0;
+            latencyHistory = [];
+            inEmergencyMode = false;
+            emergencyDepth = 0;
+            aiMode = 'CALM';
+            updateStats();
+            addLog('Game reset - Cognitive Pilot v3 Enhanced Active', 'enhanced');
+        }
+
+        window.toggleAI = function() {
+            if (!aiController) aiController = new AsteroidAIController({ debug: true });
+            if (!trajectoryEvaluator) trajectoryEvaluator = new TrajectoryEvaluator();
+            
+            aiEnabled = !aiEnabled;
+            const btn = document.getElementById('aiToggle');
+            if (aiEnabled) {
+                aiController.enable();
+                gameRunning = true;
+                btn.textContent = '🛑 Disable AI Control';
+                btn.classList.add('active');
+                addLog('✨ AI enabled - Enhanced Navigation Active', 'enhanced');
+                startAILoop();
+                miningAILoop();
+            } else {
+                aiController.disable();
+                btn.textContent = '🤖 Enable AI Control';
+                btn.classList.remove('active');
+                addLog('AI disabled');
+            }
+        };
+
+        const getDifficultyMultiplier = () => Math.min(gameTime / DIFFICULTY_RAMP_TIME, 1.0);
+        const getCurrentSpawnRate = () => BASE_ASTEROID_SPAWN_RATE * (1 + getDifficultyMultiplier() * (MAX_SPAWN_RATE_MULTIPLIER - 1));
+        const addScore = (basePoints, reason = '') => {
+            score += basePoints;
+            if (basePoints >= 50) addLog(`+${basePoints} points! ${reason}`);
+        };
+        const getAccuracy = () => shotsFired === 0 ? 100 : (shotsHit / shotsFired) * 100;
+
+        const angleDifference = (a1, a2) => {
+            let d = a2 - a1;
+            while (d > 180) d -= 360;
+            while (d < -180) d += 360;
+            return d;
+        };
+
+        function splitAsteroid(asteroid, index) {
+            const { worldX, worldY, vx, vy, size } = asteroid;
+            asteroids.splice(index, 1);
+            shotsHit++;
+            if (gameTime - lastHitTime < 1.5) consecutiveHits++;
+            else consecutiveHits = 1;
+            lastHitTime = gameTime;
+            let accBonus = (getAccuracy() >= 90) ? 15 : (getAccuracy() >= 75) ? 10 : 0;
+            if (size === 'large') {
+                addScore(20 + accBonus, 'Large asteroid split');
+                if (consecutiveHits >= 2) addScore(15, 'Rapid fire bonus');
+                spawnFragments(worldX, worldY, vx, vy, 2, 'medium');
+            } else if (size === 'medium') {
+                addScore(50 + accBonus, 'Medium asteroid split');
+                if (consecutiveHits >= 3) addScore(30, 'Combo bonus');
+                spawnFragments(worldX, worldY, vx, vy, 2, 'small');
+            } else {
+                addScore(100 + accBonus * 2, 'Small asteroid destroyed');
+                if (consecutiveHits >= 4) addScore(50, 'Sharpshooter bonus');
+            }
+        }
+
+        function spawnFragments(x, y, vx, vy, count, size) {
+            const r = size === 'medium' ? 25 : 15;
+            const awayAngle = Math.atan2(y - ship.worldY, x - ship.worldX);
+            for (let i = 0; i < count; i++) {
+                const spreadAngle = awayAngle + (i - count/2) * 0.6 + (Math.random() - 0.5) * 0.4;
+                const speed = Math.hypot(vx, vy) * (0.7 + Math.random() * 0.4);
+                const spawnOffset = 30 + Math.random() * 20;
+                const spawnX = x + Math.cos(awayAngle) * spawnOffset;
+                const spawnY = y + Math.sin(awayAngle) * spawnOffset;
+                const shapePoints = Array.from({length: 8}, () => 0.8 + Math.random() * 0.4);
+                asteroids.push({
+                    worldX: spawnX, worldY: spawnY,
+                    vx: Math.cos(spreadAngle) * speed,
+                    vy: Math.sin(spreadAngle) * speed,
+                    r, size, rotation: Math.random() * Math.PI * 2,
+                    rotSpeed: (Math.random() - 0.5) * 4, shapePoints
+                });
+            }
+        }
+
+        function calculateShotIntercept(asteroid) {
+            const shipX = ship.worldX, shipY = ship.worldY;
+            const astX = asteroid.worldX, astY = asteroid.worldY;
+            const dx = astX - shipX, dy = astY - shipY;
+            const a = asteroid.vx ** 2 + asteroid.vy ** 2 - BULLET_SPEED ** 2;
+            const b = 2 * (dx * asteroid.vx + dy * asteroid.vy);
+            const c = dx ** 2 + dy ** 2;
+            const disc = b ** 2 - 4 * a * c;
+            if (disc < 0) return null;
+            const t = (-b - Math.sqrt(disc)) / (2 * a);
+            if (t <= 0 || t > BULLET_LIFETIME) return null;
+            const interceptX = astX + asteroid.vx * t, interceptY = astY + asteroid.vy * t;
+            const targetAngle = Math.atan2(interceptY - shipY, -(interceptX - shipX)) * 180 / Math.PI;
+            const angleError = angleDifference(ship.angle * 180 / Math.PI, targetAngle);
+            return { willHit: Math.abs(angleError) < 15, angleError, asteroid, interceptTime: t };
+        }
+
+        const predictCollision = (ast) => {
+            for (let t = 0; t < 3.0; t += 0.1) {
+                if (Math.hypot((ast.worldX + ast.vx*t) - (ship.worldX + ship.vx*t), (ast.worldY + ast.vy*t) - (ship.worldY + ship.vy*t)) < ast.r + SHIP_SIZE) 
+                    return { collision: true, timeToImpact: t };
+            }
+            return { collision: false };
+        };
+
+        // ===== ENHANCED OBSERVATION (NEW) =====
+        function getEnhancedObservation() {
+            const shipFacingDeg = ship.angle * 180 / Math.PI;
+            const shipVelAngle = Math.atan2(ship.vy, ship.vx) * 180 / Math.PI;
+            const shipSpeed = Math.hypot(ship.vx, ship.vy);
+            
+            const asteroidsWithDist = asteroids.map(a => {
+                const dist = Math.hypot(a.worldX - ship.worldX, a.worldY - ship.worldY);
+                const collision = predictCollision(a);
+                const threatAngle = Math.atan2(a.worldY - ship.worldY, a.worldX - ship.worldX) * 180 / Math.PI;
+                const noseAngleDiff = angleDifference(shipFacingDeg, threatAngle);
+                const escapeAngle = angleDifference(shipFacingDeg, threatAngle + 180);
+                const threatScore = collision.collision ? (1 / (collision.timeToImpact + 0.1)) * (a.size === 'large' ? 2.0 : a.size === 'medium' ? 1.5 : 1.0) * (Math.abs(escapeAngle) > 90 ? 1.5 : 1) : 0;
+                return { ...a, dist, collision, threatAngle, noseAngleDiff, escapeAngle, threatScore };
+            }).sort((a, b) => a.threatScore - b.threatScore).reverse();
+
+            // Get ALL collision threats, not just top 3
+            const allCollisionThreats = asteroidsWithDist.filter(t => t.collision && t.collision.collision);
+            const topThreats = allCollisionThreats.slice(0, 3);
+            const threat = allCollisionThreats.length > 0 ? allCollisionThreats[0] : null;
+            const nearest = asteroids.length ? asteroids.reduce((a, b) => Math.hypot(a.worldX - ship.worldX, a.worldY - ship.worldY) < Math.hypot(b.worldX - ship.worldX, b.worldY - ship.worldY) ? a : b) : null;
+
+            // Get trajectory evaluations
+            const actionEvals = trajectoryEvaluator.evaluateAllActions(ship, asteroids);
+            const immediateThreats = topThreats.filter(t => t.collision.timeToImpact < 1.0);
+            const urgentThreats = topThreats.filter(t => t.collision.timeToImpact < 2.0);
+            const futureThreats = topThreats.filter(t => t.collision.timeToImpact >= 2.0 && t.collision.timeToImpact < 3.0);
+
+            // Force safest action to be first in ranking
+            const safestEval = actionEvals.find(e => e.isSafe);
+            if (safestEval) {
+                actionEvals.sort((a, b) => {
+                    if (a.action === safestEval.action) return -1;
+                    if (b.action === safestEval.action) return 1;
+                    return 0;
+                });
+            }
+
+            return {
+                ship: { speed: shipSpeed, facingDeg: shipFacingDeg, velocityAngleDeg: shipVelAngle },
+                threats: topThreats,
+                allThreats: allCollisionThreats,
+                nearestAsteroid: nearest,
+                ammo: ammo,
+                timeSinceLastThreat: timeSinceLastThreat,
+                // Enhanced fields
+                actionSafety: actionEvals,
+                immediateThreats: immediateThreats,
+                urgentThreats: urgentThreats,
+                futureThreats: futureThreats,
+                safestAction: safestEval?.action || 'HOLD',
+                shipCurrentSpeed: shipSpeed,
+                threatCount: allCollisionThreats.length,
+                timeHorizon: allCollisionThreats.length > 0 ? allCollisionThreats[0].collision.timeToImpact : 999
+            };
+        }
+
+        // ===== ADVANCED PROMPT GENERATION (NEW) =====
+        function generateAdvancedPrompt(obs) {
+            const { ship, ammo, immediateThreats, urgentThreats, futureThreats, actionSafety, shipCurrentSpeed, threatCount } = obs;
+            
+            let prompt = `🚀 ASTEROID MINER - SURVIVAL FIRST\n`;
+            prompt += `Resources: ${score}pts | Probes: ${ammo}/3 | Speed: ${Math.round(shipCurrentSpeed)}u/s | Facing: ${ship.facingDeg.toFixed(0)}°\n`;
+            prompt += `Total Threats: ${threatCount} | Time Horizon: ${obs.timeHorizon < 3 ? obs.timeHorizon.toFixed(2) : '>3.0'}s\n`;
+            prompt += `─────────────────────────────────────────────────\n\n`;
+            
+            // EXTREME THREAT LEVEL
+            if (immediateThreats.length >= 2) {
+                prompt += `🚨🚨 CRITICAL MULTI-THREAT (${immediateThreats.length} in < 1.0s) 🚨🚨\n`;
+                prompt += `SURVIVAL MODE ACTIVE - EVADE NOW!\n\n`;
+            } else if (immediateThreats.length > 0) {
+                prompt += `🚨 IMMEDIATE DANGER (< 1.0s):\n`;
+                immediateThreats.slice(0, 2).forEach(t => {
+                    prompt += `   • ${t.size.toUpperCase()} from ${t.threatAngle.toFixed(0)}° → ${t.collision.timeToImpact.toFixed(2)}s to impact\n`;
+                });
+                prompt += `\n   ESCAPE: ${actionSafety.filter(e => e.isSafe).map(e => e.action).join(' / ') || 'CRITICAL'}\n\n`;
+            } else if (urgentThreats.length > 0) {
+                prompt += `⚠️ URGENT THREAT (< 2.0s):\n`;
+                urgentThreats.forEach(t => {
+                    prompt += `   • ${t.size.toUpperCase()} incoming in ${t.collision.timeToImpact.toFixed(2)}s\n`;
+                });
+                prompt += `\n`;
+            }
+
+            if (actionSafety.length > 0) {
+                prompt += `📊 ACTION SAFETY (ranked by survival probability):\n`;
+                actionSafety.slice(0, 5).forEach((eval, idx) => {
+                    const safetyBar = '█'.repeat(Math.round(eval.safety / 20)) + '░'.repeat(5 - Math.round(eval.safety / 20));
+                    const duration = eval.safetyDuration < 3.0 ? ` (${eval.safetyDuration.toFixed(1)}s)` : ' (safe)';
+                    const marker = idx === 0 ? ' ← RECOMMENDED SURVIVAL' : '';
+                    prompt += `   ${idx + 1}) ${eval.action.padEnd(11)} [${safetyBar}] ${eval.safety}%${duration}${marker}\n`;
+                });
+            }
+
+            if (immediateThreats.length === 0 && urgentThreats.length === 0 && ammo > 0) {
+                const targets = asteroids
+                    .map(a => {
+                        const intercept = calculateShotIntercept(a);
+                        return intercept ? { ...intercept, dist: Math.hypot(a.worldX - ship.worldX, a.worldY - ship.worldY) } : null;
+                    })
+                    .filter(Boolean)
+                    .sort((a, b) => a.dist - b.dist)
+                    .slice(0, 1);
+                
+                if (targets.length > 0) {
+                    const t = targets[0];
+                    if (t.willHit) {
+                        prompt += `\n💎 SAFE MINING OPPORTUNITY:\n   ${t.asteroid.size} asteroid, excellent alignment\n`;
+                    }
+                }
+            }
+
+            prompt += `\n🎯 Choose action (SURVIVAL > MINING):\n`;
+            const topActions = actionSafety.slice(0, 3);
+            topActions.forEach((eval, idx) => {
+                const safe = eval.isSafe ? '✓' : '✗';
+                prompt += `${idx + 1}) ${eval.action} [${safe}]\n`;
+            });
+            prompt += `4) SHOOT (only if very safe)\n\nChoice: `;
+            
+            return {
+                prompt,
+                actionMapping: [
+                    topActions[0]?.action || 'HOLD',
+                    topActions[1]?.action || 'HOLD',
+                    topActions[2]?.action || 'HOLD',
+                    'SHOOT'
+                ]
+            };
+        }
+
+        // ===== AI DECISION MAKING =====
+        async function getAIDecision(obs) {
+            const { prompt, actionMapping } = generateAdvancedPrompt(obs);
+            const decision = await aiController.decide(obs, prompt);
+            
+            if (decision?.latency && trajectoryEvaluator) {
+                trajectoryEvaluator.recordLatency(decision.latency);
+            }
+            
+            if (decision && decision.token) {
+                const tokenNum = parseInt(decision.token);
+                if (tokenNum >= 1 && tokenNum <= 4) {
+                    decision.action = actionMapping[tokenNum - 1];
+                    decision.recommendedAction = actionMapping[0];
+                    decision.agreedWithRecommendation = (tokenNum === 1);
+                } else {
+                    decision.action = 'HOLD';
+                    decision.recommendedAction = actionMapping[0];
+                    decision.agreedWithRecommendation = false;
+                }
+            } else {
+                decision.action = 'HOLD';
+                decision.recommendedAction = actionMapping[0];
+                decision.agreedWithRecommendation = false;
+            }
+            
+            // Log all AI decisions with context
+            if (obs.threatCount > 0) {
+                const safeStatus = obs.actionSafety[0]?.isSafe ? '✓' : '✗';
+                const recommended = decision.action === decision.recommendedAction ? '✓' : '✗';
+                addLog(`🤖 AI: ${decision.action} (safe: ${safeStatus}, agreed: ${recommended}) | ${obs.threatCount} threat(s) in ${obs.timeHorizon.toFixed(1)}s`, 'ai');
+            } else if (decision.action !== 'HOLD') {
+                addLog(`🤖 AI: ${decision.action}`, 'ai');
+            }
+            
+            return decision;
+        }
+
+        // ===== PHYSICS AND ACTIONS =====
+        function applyPhysicsStep(dt = 1 / 60) {
+            ship.worldX += ship.vx * dt;
+            ship.worldY += ship.vy * dt;
+            asteroids.forEach(a => {
+                a.worldX += a.vx * dt;
+                a.worldY += a.vy * dt;
+            });
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                const b = bullets[i];
+                b.worldX += b.vx * dt;
+                b.worldY += b.vy * dt;
+                b.lifetime -= dt;
+                if (b.lifetime <= 0) {
+                    bullets.splice(i, 1);
+                    continue;
+                }
+                for (let j = asteroids.length - 1; j >= 0; j--) {
+                    if (Math.hypot(b.worldX - asteroids[j].worldX, b.worldY - asteroids[j].worldY) < asteroids[j].r) {
+                        bullets.splice(i, 1);
+                        splitAsteroid(asteroids[j], j);
+                        break;
+                    }
+                }
+            }
+            if (ammo < MAX_AMMO && (rechargeTimer += dt) >= AMMO_RECHARGE_TIME) {
+                ammo++;
+                rechargeTimer = 0;
+                addLog(`🔋 Ammo recharged (${ammo}/${MAX_AMMO})`);
+            }
+            if (currentAction) executeGradualAction(dt);
+            const speed = Math.hypot(ship.vx, ship.vy);
+            if (speed > ship.maxSpeed) {
+                const scale = ship.maxSpeed / speed;
+                ship.vx *= scale;
+                ship.vy *= scale;
+            }
+            while (ship.angle > Math.PI) ship.angle -= Math.PI * 2;
+            while (ship.angle < -Math.PI) ship.angle += Math.PI * 2;
+        }
+
+        function executeGradualAction(dt) {
+            const ROT_SPEED = 9.0, REV_ROT_SPEED = 18.0;
+            let action = currentAction.type;
+            if (action === 'TURN_LEFT' || action === 'TURN_RIGHT' || (action === 'REVERSE' && currentAction.phase === 'turning')) {
+                let angleDiff = currentAction.targetAngle - ship.angle;
+                while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+                while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+                if (Math.abs(angleDiff) > 0.05) {
+                    const speed = action === 'REVERSE' ? REV_ROT_SPEED : ROT_SPEED;
+                    ship.angle += Math.sign(angleDiff) * Math.min(speed * dt, Math.abs(angleDiff));
+                } else {
+                    ship.angle = currentAction.targetAngle;
+                    if (action === 'REVERSE') currentAction.phase = 'thrusting';
+                    else currentAction = null;
+                }
+            } else if (action === 'REVERSE' && currentAction.phase === 'thrusting') {
+                ship.vx += Math.sin(ship.angle) * 1200 * dt * 4;
+                ship.vy -= Math.cos(ship.angle) * 1200 * dt * 4;
+                thrustVisualTimer = 150;
+                currentAction = null;
+            }
+        }
+
+        function applyAction(action) {
+            if (currentAction) return false;
+            switch (action) {
+                case 'TURN_LEFT':
+                    currentAction = { type: 'TURN_LEFT', targetAngle: ship.angle - Math.PI / 4 };
+                    break;
+                case 'TURN_RIGHT':
+                    currentAction = { type: 'TURN_RIGHT', targetAngle: ship.angle + Math.PI / 4 };
+                    break;
+                case 'THRUST':
+                    ship.vx += Math.sin(ship.angle) * 20;
+                    ship.vy -= Math.cos(ship.angle) * 20;
+                    thrustVisualTimer = 100;
+                    break;
+                case 'REVERSE':
+                    currentAction = { type: 'REVERSE', targetAngle: ship.angle + Math.PI, phase: 'turning' };
+                    break;
+                case 'SHOOT':
+                    if (ammo > 0) {
+                        bullets.push({
+                            worldX: ship.worldX, worldY: ship.worldY,
+                            vx: Math.sin(ship.angle) * BULLET_SPEED,
+                            vy: -Math.cos(ship.angle) * BULLET_SPEED,
+                            lifetime: BULLET_LIFETIME
+                        });
+                        ammo--;
+                        shotsFired++;
+                        addLog(`🔫 Fired! (${ammo}/${MAX_AMMO} left)`);
+                    }
+                    break;
+            }
+            recentActions.push(action);
+            if (recentActions.length > 5) recentActions.shift();
+            return true;
+        }
+
+        function normalizeAngle(angle) {
+            while (angle > 180) angle -= 360;
+            while (angle < -180) angle += 360;
+            return angle;
+        }
+
+        // ===== EMERGENCY MODE (FIXED) =====
+        let lastEmergencyAction = null;
+        let emergencyActionRepeatCount = 0;
+        
+        async function handleEmergency() {
+            inEmergencyMode = true;
+            emergencyDepth = 0;
+            lastEmergencyAction = null;
+            emergencyActionRepeatCount = 0;
+            const actionSequence = ['TURN_LEFT', 'TURN_RIGHT', 'THRUST', 'REVERSE', 'HOLD'];
+            let actionIndex = 0;
+            
+            addLog(`🚨 ENTERING EMERGENCY EVASION MODE`, 'emergency');
+
+            while (emergencyDepth < MAX_EMERGENCY_ACTIONS && gameRunning && inEmergencyMode) {
+                emergencyDepth++;
+                emergencyActionsCount++;
+                const obs = getEnhancedObservation();
+                
+                // Check if we're safe
+                if (!obs.allThreats.length || obs.allThreats.every(t => t.collision.timeToImpact > 3.5)) {
+                    addLog('✅ EMERGENCY: Threat cleared, resuming normal operations', 'emergency');
+                    break;
+                }
+
+                const mostUrgent = obs.allThreats[0];
+                if (!mostUrgent) break;
+
+                const timeToImpact = mostUrgent.collision.timeToImpact;
+                
+                // Pick an action - prioritize safety-ranked actions, but avoid repetition
+                let action;
+                if (timeToImpact < 0.4) {
+                    // CRITICAL: Use best safe action from trajectory evaluator
+                    const bestSafe = obs.actionSafety.find(e => e.isSafe);
+                    if (bestSafe && bestSafe.action !== lastEmergencyAction) {
+                        action = bestSafe.action;
+                    } else {
+                        // If we can't use best safe, or already used it, try others in sequence
+                        action = actionSequence[actionIndex % actionSequence.length];
+                        // Skip the last action we tried
+                        while (action === lastEmergencyAction && emergencyActionRepeatCount < 2) {
+                            actionIndex++;
+                            action = actionSequence[actionIndex % actionSequence.length];
+                        }
+                        actionIndex++;
+                    }
+                } else if (timeToImpact < 1.0) {
+                    // URGENT: Try best safe action
+                    const bestSafe = obs.actionSafety.find(e => e.isSafe);
+                    action = bestSafe ? bestSafe.action : obs.actionSafety[0].action;
+                } else {
+                    // APPROACHING: Use top recommended action
+                    action = obs.actionSafety[0].action;
+                }
+
+                // Never use HOLD if we're being actively threatened
+                if (action === 'HOLD' && timeToImpact < 1.5) {
+                    action = obs.actionSafety.find(e => e.action !== 'HOLD')?.action || 'THRUST';
+                }
+
+                // Track action repetition to avoid excessive spinning
+                if (action === lastEmergencyAction) {
+                    emergencyActionRepeatCount++;
+                    // If same action 3+ times, force a different one
+                    if (emergencyActionRepeatCount >= 3) {
+                        const alternatives = actionSequence.filter(a => a !== action && a !== 'HOLD');
+                        action = alternatives.length > 0 ? alternatives[0] : 'THRUST';
+                        emergencyActionRepeatCount = 0;
+                    }
+                } else {
+                    lastEmergencyAction = action;
+                    emergencyActionRepeatCount = 0;
+                }
+
+                applyAction(action);
+                addLog(`🚨 E${emergencyDepth}: ${action} (THREAT ${timeToImpact.toFixed(2)}s)`, 'emergency');
+
+                // Wait for action to execute
+                while (currentAction && aiEnabled && gameRunning) {
+                    await new Promise(r => setTimeout(r, 16));
+                }
+                
+                // Quick re-check
+                await new Promise(r => setTimeout(r, 40));
+            }
+
+            if (emergencyDepth >= MAX_EMERGENCY_ACTIONS) {
+                addLog('⚠️ Emergency action limit reached - resuming normal mode', 'emergency');
+            }
+            inEmergencyMode = false;
+            lastEmergencyAction = null;
+        }
+
+        // ===== MINING AI =====
+        function generateMiningPrompt(miningTargets, shipAngle, shipSpeed, ammoCount) {
+            const hasGoodShot = miningTargets.length > 0 && miningTargets[0].willHit && ammoCount > 0;
+            let prompt = `MINING AI - Fire Decision\nResources: ${score}pts | Probes: ${ammoCount}/3\n\n`;
+            if (miningTargets.length === 0 || ammoCount === 0) {
+                prompt += `No valid targets.\n1=HOLD 2=SHOOT\nAnswer: `;
+                return { prompt, actionMapping: ['HOLD', 'SHOOT'] };
+            }
+            const best = miningTargets[0];
+            const resourceValue = best.asteroid.size === 'large' ? '20-50pts' : best.asteroid.size === 'medium' ? '50-100pts' : '100-200pts';
+            prompt += `TARGET: ${best.asteroid.size} (${resourceValue})\nAlignment: ${Math.abs(best.angleError).toFixed(1)}° off\nHit chance: ${best.willHit ? 'HIGH' : 'LOW'}\n\n`;
+            if (hasGoodShot) {
+                prompt += `GOOD SHOT!\n1=SHOOT 2=HOLD\nAnswer: `;
+                return { prompt, actionMapping: ['SHOOT', 'HOLD'] };
+            } else {
+                prompt += `Marginal shot.\n1=HOLD 2=SHOOT\nAnswer: `;
+                return { prompt, actionMapping: ['HOLD', 'SHOOT'] };
+            }
+        }
+
+        async function miningAILoop() {
+            setTimeout(miningAILoop, 500);
+            // Never mine during emergencies or when there are nearby threats
+            if (!aiEnabled || !gameRunning || ammo <= 0 || inEmergencyMode) return;
+
+            const obs = getEnhancedObservation();
+            
+            // Don't mine if there are ANY immediate threats
+            if (obs.immediateThreats.length > 0) return;
+            
+            // Don't mine if threats are approaching
+            if (obs.allThreats.length > 0 && obs.allThreats[0].collision.timeToImpact < 3.0) return;
+
+            const miningTargets = asteroids
+                .map(a => {
+                    const intercept = calculateShotIntercept(a);
+                    if (!intercept) return null;
+                    const dist = Math.hypot(a.worldX - ship.worldX, a.worldY - ship.worldY);
+                    return { ...intercept, dist };
+                })
+                .filter(Boolean)
+                .sort((a, b) => {
+                    if (a.willHit !== b.willHit) return b.willHit ? 1 : -1;
+                    if (Math.abs(a.interceptTime - b.interceptTime) > 0.3) return a.interceptTime - b.interceptTime;
+                    const sizeScore = { large: 1, medium: 2, small: 3 };
+                    return (sizeScore[b.asteroid.size] || 0) - (sizeScore[a.asteroid.size] || 0);
+                });
+
+            if (miningTargets.length === 0) return;
+            
+            const best = miningTargets[0];
+            const MIN_SAFE_DISTANCE = 300;  // Increased from 250
+            
+            // Don't shoot too close
+            if (best.dist < MIN_SAFE_DISTANCE) return;
+            
+            // Only fire on very confident shots (less than 15° off AND high intercept confidence)
+            if (Math.abs(best.angleError) < 15 && best.willHit) {
+                try {
+                    const { prompt, actionMapping } = generateMiningPrompt(miningTargets, ship.angle, Math.hypot(ship.vx, ship.vy), ammo);
+                    const decision = await aiController.decide({}, prompt);
+                    if (decision && decision.token) {
+                        const tokenNum = parseInt(decision.token);
+                        const action = actionMapping[tokenNum - 1] || 'HOLD';
+                        if (action === 'SHOOT' && ammo > 0) {
+                            const conf = decision.confidence ? ` (${(decision.confidence * 100).toFixed(0)}%)` : '';
+                            addLog(`💎 Mining: Fired at ${best.asteroid.size}${conf}`, 'ai');
+                            applyAction('SHOOT');
+                        }
+                    }
+                } catch (err) {
+                    console.error('[MINING-AI]', err);
+                }
+            }
+        }
+
+        // ===== AI LOOP (IMPROVED) =====
+        let lastEmergencyTime = 0;
+        let lastAIDecisionTime = 0;
+        let lastAIAction = null;
+        const MIN_DECISION_INTERVAL_CALM = 400; // 400ms between decisions when calm
+        const MIN_DECISION_INTERVAL_THREAT = 150; // 150ms when under threat
+
+        async function startAILoop() {
+            if (!aiEnabled) return;
+            if (currentAction) {
+                setTimeout(startAILoop, 16);
+                return;
+            }
+
+            const now = performance.now();
+            const obs = getEnhancedObservation();
+            const isThreatening = obs.threatCount > 0;
+            const minInterval = isThreatening ? MIN_DECISION_INTERVAL_THREAT : MIN_DECISION_INTERVAL_CALM;
+            
+            // Only ask for new decision if enough time has passed
+            if (now - lastAIDecisionTime < minInterval) {
+                setTimeout(startAILoop, 16);
+                return;
+            }
+            
+            // Only trigger emergency if:
+            // 1. There's a critical threat AND
+            // 2. We're not already in emergency AND
+            // 3. At least 1 second has passed since last emergency
+            const criticalThreat = obs.allThreats.find(t => t.collision.timeToImpact < 2.0);
+            
+            if (criticalThreat && !inEmergencyMode && (now - lastEmergencyTime) > 1000) {
+                lastEmergencyTime = now;
+                addLog(`🚨 CRITICAL THREAT (${criticalThreat.collision.timeToImpact.toFixed(2)}s)! EMERGENCY`, 'emergency');
+                await handleEmergency();
+            } else if (!inEmergencyMode) {
+                try {
+                    const decision = await getAIDecision(obs);
+                    if (decision?.action) {
+                        // Don't repeat the exact same action twice in a row
+                        if (decision.action !== lastAIAction || isThreatening) {
+                            applyAction(decision.action);
+                            lastAIAction = decision.action;
+                            updateDecisionUI(decision, decision.latency, obs);
+                            lastAIDecisionTime = now;
+                        }
+                    }
+                } catch (err) {
+                    console.error('[AI]', err);
+                }
+            }
+            setTimeout(startAILoop, 16);
+        }
+
+        // ===== SPAWNING =====
+        function spawnObject(isThreat) {
+            const safeSpawnRadius = Math.hypot(CANVAS_W / 2, CANVAS_H / 2) + 100;
+            const shipVelocityAngle = (ship.vx === 0 && ship.vy === 0) ? Math.random() * Math.PI * 2 : Math.atan2(ship.vy, ship.vx);
+            let spawnAngle = Math.random() < 0.7 ? shipVelocityAngle + (Math.random() - 0.5) * Math.PI * 0.8 : Math.random() * Math.PI * 2;
+            const spawnDistance = safeSpawnRadius + Math.random() * 400;
+            const worldX = ship.worldX + Math.cos(spawnAngle) * spawnDistance;
+            const worldY = ship.worldY + Math.sin(spawnAngle) * spawnDistance;
+
+            const difficultyMult = getDifficultyMultiplier();
+            let size, radius, baseSpeed;
+            const sizeRoll = Math.random();
+            if (sizeRoll < 0.4) { size = 'large'; radius = ASTEROID_MAX_SIZE - 5; baseSpeed = 60; }
+            else if (sizeRoll < 0.75) { size = 'medium'; radius = 25; baseSpeed = 80; }
+            else { size = 'small'; radius = 15; baseSpeed = 100; }
+
+            let speed;
+            if (isThreat) {
+                const speedVariety = Math.random();
+                speed = speedVariety < 0.15 ? baseSpeed * 0.6 : speedVariety < 0.85 ? baseSpeed + Math.random() * 40 : baseSpeed * 1.5 + Math.random() * 30;
+            } else {
+                speed = baseSpeed * (0.6 + Math.random() * 1.2);
+            }
+            speed *= (1 + difficultyMult * 0.3);
+
+            let vx, vy;
+            if (isThreat || Math.random() < 0.4) {
+                const predictionTime = 2.0 + Math.random() * 1.5;
+                const futureX = ship.worldX + ship.vx * predictionTime;
+                const futureY = ship.worldY + ship.vy * predictionTime;
+                const dx = futureX - worldX, dy = futureY - worldY;
+                const dist = Math.hypot(dx, dy);
+                vx = (dx / dist) * speed;
+                vy = (dy / dist) * speed;
+            } else {
+                const randomAngle = Math.atan2(ship.worldY - worldY, ship.worldX - worldX) + (Math.random() - 0.5) * Math.PI;
+                vx = Math.cos(randomAngle) * speed;
+                vy = Math.sin(randomAngle) * speed;
+            }
+
+            const shapePoints = Array.from({length: 8}, () => 0.8 + Math.random() * 0.4);
+            asteroids.push({ worldX, worldY, vx, vy, r: radius, size, rotation: Math.random() * Math.PI * 2, rotSpeed: (Math.random() - 0.5) * 3, shapePoints });
+            
+            if(isThreat && speed > baseSpeed * 1.5) {
+                addLog(`⚠️ FAST threat incoming!`, 'collision');
+            } else if(isThreat) {
+                addLog('⚠️ Threat incoming!', 'collision');
+            }
+        }
+
+        // ===== MAIN LOOP =====
+        function gameLoop() {
+            const now = performance.now();
+            const dt = Math.min((now - lastFrameTime) / 1000, 0.033);
+            lastFrameTime = now;
+
+            if (gameRunning) {
+                gameTime += dt;
+                const obs = getEnhancedObservation();
+                timeSinceLastThreat = obs.threats.length ? 0 : timeSinceLastThreat + dt;
+                
+                if (thrustVisualTimer > 0) thrustVisualTimer -= dt * 1000;
+                applyPhysicsStep(dt);
+                camera.x = ship.worldX;
+                camera.y = ship.worldY;
+                ship.x = CANVAS_W / 2;
+                ship.y = CANVAS_H / 2;
+
+                asteroidSpawnTimer += dt;
+                if (asteroidSpawnTimer >= 1 / getCurrentSpawnRate()) {
+                    spawnObject(false);
+                    asteroidSpawnTimer = 0;
+                }
+
+                threatSpawnTimer += dt;
+                const threatIntervalBase = Math.max(2.5, 5 - gameTime / 40);
+                if (threatSpawnTimer >= threatInterval) {
+                    spawnObject(true);
+                    threatSpawnTimer = 0;
+                    threatInterval = threatIntervalBase + Math.random() * 2.0;
+                }
+
+                for (let i = asteroids.length - 1; i >= 0; i--) {
+                    const a = asteroids[i];
+                    a.rotation += a.rotSpeed * dt;
+                    if (Math.hypot(a.worldX - camera.x, a.worldY - camera.y) > 1500) {
+                        asteroids.splice(i, 1);
+                        continue;
+                    }
+                    if (Math.hypot(a.worldX - ship.worldX, a.worldY - ship.worldY) < a.r + SHIP_SIZE) {
+                        gameRunning = false;
+                        if (aiEnabled) {
+                            aiEnabled = false;
+                            aiController.disable();
+                        }
+                        gameOverReason = 'ASTEROID HIT';
+                        addLog(`💥 COLLISION! Score: ${score}`, 'collision');
+                        const btn = document.getElementById('aiToggle');
+                        btn.textContent = '🤖 Enable AI Control';
+                        btn.classList.remove('active');
+                    }
+                }
+            }
+
+            draw();
+            updateStats();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // ===== RENDERING =====
+        function draw() {
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+            ctx.strokeStyle = 'rgba(122, 215, 255, 0.15)';
+            ctx.lineWidth = 1;
+            for (let x = -(camera.x % 80); x <= CANVAS_W + 80; x += 80) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, CANVAS_H);
+                ctx.stroke();
+            }
+            for (let y = -(camera.y % 80); y <= CANVAS_H + 80; y += 80) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(CANVAS_W, y);
+                ctx.stroke();
+            }
+
+            ctx.save();
+            ctx.translate(ship.x, ship.y);
+            ctx.rotate(ship.angle);
+            if (thrustVisualTimer > 0) {
+                ctx.fillStyle = '#ffaa00';
+                ctx.shadowBlur = 20;
+                ctx.shadowColor = '#ffaa00';
+                ctx.beginPath();
+                ctx.moveTo(-4, 6);
+                ctx.lineTo(0, 18);
+                ctx.lineTo(4, 6);
+                ctx.closePath();
+                ctx.fill();
+            }
+            ctx.fillStyle = inEmergencyMode ? '#ff00ff' : '#00ff9f';
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = inEmergencyMode ? '#ff00ff' : '#00ff9f';
+            ctx.beginPath();
+            ctx.moveTo(0, -12);
+            ctx.lineTo(-6, 6);
+            ctx.lineTo(6, 6);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+
+            bullets.forEach(b => {
+                const screenX = b.worldX - camera.x + CANVAS_W / 2, screenY = b.worldY - camera.y + CANVAS_H / 2;
+                if (screenX < -10 || screenX > CANVAS_W + 10 || screenY < -10 || screenY > CANVAS_H + 10) return;
+                ctx.fillStyle = '#00ffff';
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = '#00ffff';
+                ctx.beginPath();
+                ctx.arc(screenX, screenY, 3, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            asteroids.forEach(a => {
+                const screenX = a.worldX - camera.x + CANVAS_W / 2, screenY = a.worldY - camera.y + CANVAS_H / 2;
+                if (screenX < -100 || screenX > CANVAS_W + 100 || screenY < -100 || screenY > CANVAS_H + 100) return;
+                const isThreat = predictCollision(a).collision;
+
+                ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+                ctx.setLineDash([5,5]);
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(screenX, screenY);
+                for (let t = 0; t < 2.0; t += 0.5) {
+                    ctx.lineTo(screenX + a.vx * t, screenY + a.vy * t);
+                }
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                ctx.save();
+                ctx.translate(screenX, screenY);
+                ctx.rotate(a.rotation);
+                if (isThreat) {
+                    ctx.strokeStyle = '#ff0000';
+                    ctx.lineWidth = 3;
+                    ctx.shadowBlur = 20;
+                    ctx.shadowColor = '#ff0000';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, a.r + 5, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+                let color = a.size === 'large' ? '#ff6b6b' : a.size === 'medium' ? '#ffaa66' : '#ffdd66';
+                ctx.fillStyle = isThreat ? '#ff0000' : color;
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = isThreat ? '#ff0000' : color;
+                ctx.beginPath();
+                for (let i = 0; i < 8; i++) {
+                    const angle = i/4 * Math.PI, r = a.r * a.shapePoints[i], x = Math.cos(angle) * r, y = Math.sin(angle) * r;
+                    if (i === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+            });
+
+            if (!gameRunning && gameTime > 0) {
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+                ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+                ctx.fillStyle = '#ff6b6b';
+                ctx.font = 'bold 48px Courier New';
+                ctx.textAlign = 'center';
+                ctx.fillText('GAME OVER', CANVAS_W/2, CANVAS_H/2 - 40);
+                ctx.font = '20px Courier New';
+                ctx.fillText(gameOverReason, CANVAS_W/2, CANVAS_H/2);
+                ctx.fillStyle = '#00ff9f';
+                ctx.font = '24px Courier New';
+                ctx.fillText(`Score: ${score}`, CANVAS_W/2, CANVAS_H/2 + 40);
+            }
+        }
+
+        // ===== UI UPDATES =====
+        function updateStats() {
+            document.getElementById('score').textContent = score;
+            document.getElementById('ammo').textContent = `${ammo}/${MAX_AMMO}`;
+            document.getElementById('time').textContent = gameTime.toFixed(1) + 's';
+            document.getElementById('ship-speed').textContent = Math.round(ship ? Math.hypot(ship.vx, ship.vy) : 0);
+            document.getElementById('emergency').textContent = emergencyDepth;
+            document.getElementById('ai-mode').textContent = aiMode;
+            document.getElementById('mode').textContent = aiMode;
+            if (latencyHistory.length > 0) {
+                const sorted = [...latencyHistory].sort((a,b)=>a-b);
+                const p50 = sorted[Math.floor(sorted.length / 2)];
+                document.getElementById('ttft-p50').textContent = `${p50.toFixed(1)}ms`;
+                document.getElementById('latency').textContent = `${sorted[sorted.length - 1].toFixed(0)}ms`;
+            }
+            document.getElementById('decisions-rate').textContent = (gameTime > 0 ? (decisionsCount / gameTime) : 0).toFixed(1);
+            document.getElementById('accuracy').textContent = `${getAccuracy().toFixed(0)}%`;
+        }
+
+        function updateDecisionUI(decision, latency, obs) {
+            const actionText = decision.agreedWithRecommendation ? `${decision.action} ✓` : `${decision.action}`;
+            document.getElementById('last-action').textContent = actionText;
+            latencyHistory.push(latency);
+            if (latencyHistory.length > 50) latencyHistory.shift();
+            decisionsCount++;
+        }
+
+        function addLog(message, type = '') {
+            const log = document.getElementById('log');
+            const entry = document.createElement('div');
+            entry.className = `log-entry log-${type}`;
+            entry.textContent = `[${gameTime.toFixed(1)}s] ${message}`;
+            log.appendChild(entry);
+            log.scrollTop = log.scrollHeight;
+            if (log.children.length > 50) log.removeChild(log.firstChild);
+        }
+
+        // ===== INITIALIZATION =====
+        resetGame();
+        gameLoop();
+    </script>
+</body>
+</html>
